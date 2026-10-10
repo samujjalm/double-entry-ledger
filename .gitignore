@@ -1,0 +1,38 @@
+# Build output
+build/
+out/
+bin/
+*.class
+*.jar
+*.war
+!gradle/wrapper/gradle-wrapper.jar
+
+# Gradle / Kotlin
+.gradle/
+.kotlin/
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local config and secrets
+.env
+.env.*
+*.local
+
+# Logs
+*.log
+hs_err_pid*
+
+# Claude Code local settings
+.claude/settings.local.json

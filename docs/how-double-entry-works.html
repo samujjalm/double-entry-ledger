@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a Double-Entry Ledger Works</title>
+<style>
+:root{
+  --paper:#EFF1F3; --surface:#FAFBFC; --surface-2:#E4E8EC;
+  --ink:#141922; --ink-2:#525B69; --ink-3:#7C8592;
+  --rule:#D2D7DE; --rule-strong:#A7B0BA;
+  --debit:#1F4E79; --debit-soft:#DEE8F2;
+  --credit:#8A5312; --credit-soft:#F3E7D3;
+  --good:#2C6E49; --good-soft:#DCEEE3; --bad:#9B2C2C; --bad-soft:#F4DEDE;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#0F1218; --surface:#161A21; --surface-2:#1D222A;
+  --ink:#E6E9EE; --ink-2:#9AA4B2; --ink-3:#6D7784;
+  --rule:#272D37; --rule-strong:#39414D;
+  --debit:#82B5E7; --debit-soft:#152840; --credit:#E0AC66; --credit-soft:#33260F;
+  --good:#6FBF8F; --good-soft:#12301F; --bad:#E28A8A; --bad-soft:#3A1818;
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 var(--sans)}
+main{max-width:920px;margin:0 auto;padding:0 16px 96px}
+header{padding:56px 0 24px}
+.kicker{font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+h1{font-size:clamp(2rem,6vw,2.9rem);line-height:1.1;margin:.3em 0 .4em;letter-spacing:-.02em}
+h2{font-size:1.5rem;margin:0 0 .3em;letter-spacing:-.01em}
+.lead{font-size:1.15rem;color:var(--ink-2);max-width:62ch}
+section{margin-top:56px}
+p{max-width:68ch}
+.num{font:500 12px var(--mono);color:var(--ink-3);letter-spacing:.06em}
+.card{background:var(--surface);border:1px solid var(--rule);border-radius:10px;padding:20px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.dr{color:var(--debit);font-weight:600} .cr{color:var(--credit);font-weight:600}
+code,.mono{font-family:var(--mono);font-size:.9em}
+table{border-collapse:collapse;width:100%}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--rule);font-size:.93rem}
+th{font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+td.amt,th.amt{text-align:right;font-family:var(--mono)}
+.tag{display:inline-block;font:600 11px var(--mono);padding:2px 7px;border-radius:99px;border:1px solid}
+.tag.DEBIT{color:var(--debit);background:var(--debit-soft);border-color:var(--debit)}
+.tag.CREDIT{color:var(--credit);background:var(--credit-soft);border-color:var(--credit)}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--surface);border:1px solid var(--rule-strong);border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--ink-2)}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--debit);outline-offset:2px}
+
+/* equation */
+.eq{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:10px;align-items:stretch;margin:16px 0}
+.eq .op{align-self:center;font:600 1.6rem var(--mono);color:var(--ink-3)}
+.eqbox{background:var(--surface);border:1px solid var(--rule);border-radius:10px;padding:12px 14px}
+.eqbox h3{margin:0;font:500 11px var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}
+.eqbox .v{font:600 1.5rem var(--mono);margin:2px 0 8px}
+.bar{height:8px;background:var(--surface-2);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink-2);transition:width .4s}
+.verdict{display:flex;gap:8px;align-items:center;font:600 .9rem var(--mono)}
+.ok{color:var(--good)} .no{color:var(--bad)}
+@media(max-width:640px){.eq{grid-template-columns:1fr}.eq .op{text-align:center}}
+
+/* stepper */
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.steps button{padding:6px 12px;font-size:.88rem}
+.steps button[aria-current=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.story{font-size:1.05rem;margin:6px 0 14px}
+.nav{display:flex;gap:8px;margin-top:14px}
+
+/* T accounts */
+.taccts{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:18px}
+.tacct{background:var(--surface);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.tacct header{padding:10px 14px 8px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.tacct header b{font-size:.95rem}
+.tacct header span{font:500 11px var(--mono);color:var(--ink-3)}
+.tcols{display:grid;grid-template-columns:1fr 1fr;min-height:84px}
+.tcols>div{padding:8px 12px}
+.tcols>div:first-child{border-right:2px solid var(--ink)}
+.tcols h4{margin:0 0 4px;font:600 10px var(--mono);letter-spacing:.08em;color:var(--ink-3)}
+.entry{display:flex;justify-content:space-between;font:.88rem var(--mono);padding:1px 0}
+.entry.new{background:var(--good-soft);border-radius:3px;animation:pulse 1.2s}
+@keyframes pulse{from{background:var(--ink-3)}}
+.tfoot{display:flex;justify-content:space-between;padding:8px 14px;border-top:1px solid var(--rule);background:var(--surface-2);font:.85rem var(--mono)}
+
+/* builder */
+.row{display:grid;grid-template-columns:1.6fr 1fr 1fr auto;gap:8px;margin-bottom:8px}
+.row select,.row input{width:100%;padding:8px;border:1px solid var(--rule-strong);border-radius:8px;background:var(--paper)}
+.sum{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:14px 0}
+.sum div{background:var(--surface-2);border-radius:8px;padding:10px 12px}
+.sum small{display:block;font:500 10px var(--mono);letter-spacing:.07em;color:var(--ink-3);text-transform:uppercase}
+.sum b{font:600 1.2rem var(--mono)}
+.resp{font:.85rem/1.5 var(--mono);background:var(--surface-2);border-radius:8px;padding:12px;white-space:pre-wrap;word-break:break-word}
+.resp.good{border-left:4px solid var(--good)} .resp.bad{border-left:4px solid var(--bad)}
+@media(max-width:560px){.row{grid-template-columns:1fr 1fr}.sum{grid-template-columns:1fr}}
+.scroll{overflow-x:auto}
+ul.plain{padding-left:1.1em;max-width:68ch}
+.callout{border-left:4px solid var(--debit);background:var(--debit-soft);padding:10px 14px;border-radius:0 8px 8px 0;max-width:68ch;margin:14px 0}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="kicker">ledger-service · explainer</div>
+  <h1>Every movement of money is written twice.</h1>
+  <p class="lead">A double-entry ledger records each event as a <span class="dr">debit</span> and an equal <span class="cr">credit</span> on at least two accounts. That one rule makes the books self-checking, append-only and explainable. Everything below is interactive and mirrors what this service enforces.</p>
+</header>
+
+<!-- 01 -->
+<section id="idea">
+  <div class="num">01 / THE IDEA</div>
+  <h2>Two sides of the same fact</h2>
+  <p>A deposit is not just “+100”. Cash went <em>up</em> by 100 <strong>and</strong> the amount we owe the customer went <em>up</em> by 100. The two sides describe one event from two directions, so they must be equal. After every entry the accounting equation still holds:</p>
+  <div class="eq" aria-label="Accounting equation">
+    <div class="eqbox"><h3>Assets</h3><div class="v" id="eqA">0.00</div><div class="bar"><i id="barA" style="width:0"></i></div></div>
+    <div class="op">=</div>
+    <div class="eqbox"><h3>Liabilities</h3><div class="v" id="eqL">0.00</div><div class="bar"><i id="barL" style="width:0"></i></div></div>
+    <div class="op">+</div>
+    <div class="eqbox"><h3>Equity (retained revenue)</h3><div class="v" id="eqE">0.00</div><div class="bar"><i id="barE" style="width:0"></i></div></div>
+  </div>
+  <div class="verdict" id="eqVerdict"></div>
+</section>
+
+<!-- 02 -->
+<section id="story">
+  <div class="num">02 / WALK THROUGH IT</div>
+  <h2>Alice's money, four postings</h2>
+  <p>Step through. Each step is one <strong>posting</strong> (journal entry) made of <strong>posting lines</strong>. Watch the T-accounts and the equation change — and never drift.</p>
+  <div class="card">
+    <div class="steps" id="steps" role="tablist"></div>
+    <div class="story" id="storyText"></div>
+    <div class="scroll"><table>
+      <thead><tr><th>Account</th><th>Type</th><th>Side</th><th class="amt">Debit</th><th class="amt">Credit</th></tr></thead>
+      <tbody id="journal"></tbody>
+      <tfoot><tr><td colspan="3"><b>Balance check</b></td><td class="amt" id="jD"></td><td class="amt" id="jC"></td></tr></tfoot>
+    </table></div>
+    <div class="nav"><button id="prev">← Previous</button><button id="next" class="primary">Next →</button><button id="reset">Reset</button></div>
+  </div>
+  <div class="taccts" id="taccts"></div>
+  <div class="callout">The ledger is <strong>append-only</strong>. Step 4 does not delete step 3 — it posts the mirror image. The full history of how every balance came to be stays recoverable. In the service: <code>POST /postings/{id}/reversal</code>.</div>
+</section>
+
+<!-- 03 -->
+<section id="vocab">
+  <div class="num">03 / VOCABULARY</div>
+  <h2>Debit and credit are columns, not plus and minus</h2>
+  <p>Debit means <em>left column</em>, credit means <em>right column</em>. What each one <em>does</em> depends on the account's <strong>normal balance</strong>.</p>
+  <div class="card scroll"><table>
+    <thead><tr><th>Account type</th><th>Examples</th><th>Normal balance</th><th>Debit…</th><th>Credit…</th></tr></thead>
+    <tbody>
+      <tr><td>Asset</td><td>cash, receivables</td><td><span class="tag DEBIT">DEBIT</span></td><td>increases</td><td>decreases</td></tr>
+      <tr><td>Liability</td><td>customer deposits, payables</td><td><span class="tag CREDIT">CREDIT</span></td><td>decreases</td><td>increases</td></tr>
+      <tr><td>Equity</td><td>capital, retained earnings</td><td><span class="tag CREDIT">CREDIT</span></td><td>decreases</td><td>increases</td></tr>
+      <tr><td>Revenue</td><td>fees earned</td><td><span class="tag CREDIT">CREDIT</span></td><td>decreases</td><td>increases</td></tr>
+      <tr><td>Expense</td><td>bank charges</td><td><span class="tag DEBIT">DEBIT</span></td><td>increases</td><td>decreases</td></tr>
+    </tbody>
+  </table></div>
+  <p><strong>One sentence to remember:</strong> on a liability account, a credit means <em>we owe more</em>; a debit means <em>we owe less</em>.</p>
+</section>
+
+<!-- 04 -->
+<section id="try">
+  <div class="num">04 / TRY IT</div>
+  <h2>Build a posting, break the rule</h2>
+  <p>Edit the lines. The service accepts a posting only if Σ debit = Σ credit (compared numerically, so <code>100.0</code> equals <code>100.00</code>), amounts are strictly positive with ≤ 6 decimals, and there are at least two lines. The database re-checks the balance at commit with a deferred trigger.</p>
+  <div class="card">
+    <div id="rows"></div>
+    <button id="addRow">+ add line</button>
+    <div class="sum">
+      <div><small>Σ Debit</small><b id="bD">0.00</b></div>
+      <div><small>Σ Credit</small><b id="bC">0.00</b></div>
+      <div><small>Difference</small><b id="bX">0.00</b></div>
+    </div>
+    <div class="resp" id="resp"></div>
+  </div>
+</section>
+
+<!-- 05 -->
+<section id="settle">
+  <div class="num">05 / NETTING A SETTLEMENT</div>
+  <h2>Thousands of balanced lines, one payout</h2>
+  <p>A partner suspense sub-ledger (a <em>liability</em>) collects lines from many customers. A settlement run nets them into the single amount that must actually move. Because the account is a liability, <strong>debit counts +, credit counts −</strong>.</p>
+  <div class="card">
+    <div class="scroll"><table>
+      <thead><tr><th>Customer</th><th>Side</th><th class="amt">Amount</th><th class="amt">Signed</th></tr></thead>
+      <tbody id="nets"></tbody>
+      <tfoot>
+        <tr><td colspan="3"><b>Net (Σ signed)</b></td><td class="amt" id="netTotal"></td></tr>
+        <tr><td colspan="3">+ carry-over from last run</td><td class="amt">0.000000</td></tr>
+        <tr><td colspan="3"><b>Settles (truncated toward zero to 2 dp)</b></td><td class="amt" id="netSettle"></td></tr>
+        <tr><td colspan="3"><b>Carried to next run</b> (never discarded)</td><td class="amt" id="netCarry"></td></tr>
+      </tfoot>
+    </table></div>
+    <p>The sign picks the direction; the absolute amount is the amount. Net is negative, so the posting for each customer credits the client sub-ledger and debits transit, and cash moves <strong>escrow → partner</strong>:</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Customer</th><th>Client sub-ledger</th><th>Transit sub-ledger</th></tr></thead>
+      <tbody id="netOut"></tbody>
+    </table></div>
+    <p class="mono" style="color:var(--ink-3)">Each selected line is then stamped with the settlement id; “settled” is a foreign key, so a line can never be settled twice. Run the same window again and you get <code>NOTHING_TO_SETTLE</code>.</p>
+  </div>
+</section>
+
+<!-- 06 -->
+<section id="guards">
+  <div class="num">06 / WHAT KEEPS IT HONEST</div>
+  <h2>Where each guarantee lives</h2>
+  <div class="card scroll"><table>
+    <thead><tr><th>Failure it prevents</th><th>Mechanism</th></tr></thead>
+    <tbody>
+      <tr><td>Unbalanced entry</td><td>Domain check in <code>PostingRules</code> + deferred constraint trigger in Postgres</td></tr>
+      <tr><td>Editing history</td><td>Triggers reject UPDATE/DELETE on <code>posting</code> and <code>posting_line</code>; fix by reversal</td></tr>
+      <tr><td>Same request twice</td><td><code>Idempotency-Key</code> header; a repeat returns the existing resource with 200</td></tr>
+      <tr><td>Line settled twice</td><td><code>ledger_settlement_id</code> stamp; every selection filters on NULL</td></tr>
+      <tr><td>Half-applied settlement</td><td>One <code>REPEATABLE_READ</code> transaction for select, post, stamp and complete</td></tr>
+      <tr><td>Resurrected settlement</td><td>Forward-only state machine <code>EXECUTING → COMPLETED | ERROR</code>, enforced by trigger</td></tr>
+      <tr><td>Lost cents</td><td>Sub-cent remainder carried to the next run; amounts are <code>numeric(20,6)</code>, never floats</td></tr>
+      <tr><td>Wrong sign convention</td><td>Partner suspense sub-ledgers must be LIABILITY; validated when the configuration is created</td></tr>
+    </tbody>
+  </table></div>
+</section>
+</main>
+
+<script>
+(function(){
+"use strict";
+const MICRO=1e6;
+const toM=s=>{const n=parseFloat(s);return isNaN(n)?0:Math.round(n*MICRO)};
+const fmt=(m,dp=2)=>{const neg=m<0;const a=Math.abs(m);const whole=Math.floor(a/MICRO);let f=String(a%MICRO).padStart(6,"0");
+  f=f.replace(/0+$/,"");while(f.length<dp)f+="0";return (neg?"−":"")+whole+"."+f};
+const el=id=>document.getElementById(id);
+const text=(tag,cls,t)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(t!==undefined)e.textContent=t;return e};
+
+/* ───── story ───── */
+const ACC={
+  cash:{name:"Cash at escrow bank",type:"ASSET",normal:"DEBIT"},
+  dep:{name:"Customer deposits (Alice)",type:"LIABILITY",normal:"CREDIT"},
+  fee:{name:"Fee revenue",type:"REVENUE",normal:"CREDIT"},
+};
+const STEPS=[
+  {title:"Deposit",text:"Alice deposits €100 through a payment processor. Cash goes up (asset, debit). What we owe Alice goes up (liability, credit).",
+   lines:[["cash","DEBIT",100],["dep","CREDIT",100]]},
+  {title:"Fee",text:"We charge Alice a €1.50 fee. We owe her less (liability, debit) and we have earned revenue (credit). No cash moves — but the books still change, and still balance.",
+   lines:[["dep","DEBIT",1.5],["fee","CREDIT",1.5]]},
+  {title:"Withdrawal",text:"Alice withdraws €40. We owe her less (debit); cash leaves the bank (asset decreases, credit).",
+   lines:[["dep","DEBIT",40],["cash","CREDIT",40]]},
+  {title:"Reversal",text:"The withdrawal failed at the bank. We never edit step 3 — we post its mirror image: every side flipped. Alice is owed the €40 again and the cash is back.",
+   lines:[["cash","DEBIT",40],["dep","CREDIT",40]],reversal:true},
+];
+let cur=0;
+function totals(upto){
+  const t={};for(const k in ACC)t[k]={d:[],c:[]};
+  for(let i=0;i<=upto;i++)for(const [a,s,v] of STEPS[i].lines)(s==="DEBIT"?t[a].d:t[a].c).push({v:toM(String(v)),step:i});
+  return t;
+}
+function net(k,t){const d=t[k].d.reduce((a,x)=>a+x.v,0),c=t[k].c.reduce((a,x)=>a+x.v,0);return ACC[k].normal==="DEBIT"?d-c:c-d}
+function renderStory(){
+  const steps=el("steps");steps.textContent="";
+  STEPS.forEach((s,i)=>{const b=text("button","",`${i+1}. ${s.title}`);b.setAttribute("aria-current",i===cur);b.onclick=()=>{cur=i;renderStory()};steps.appendChild(b)});
+  el("storyText").textContent=STEPS[cur].text;
+  const jb=el("journal");jb.textContent="";let D=0,C=0;
+  for(const [a,s,v] of STEPS[cur].lines){
+    const tr=document.createElement("tr");const m=toM(String(v));
+    tr.append(text("td","",ACC[a].name),text("td","",ACC[a].type));
+    const sd=document.createElement("td");sd.appendChild(text("span","tag "+s,s));tr.appendChild(sd);
+    tr.append(text("td","amt",s==="DEBIT"?fmt(m):"—"),text("td","amt",s==="CREDIT"?fmt(m):"—"));
+    if(s==="DEBIT")D+=m;else C+=m;jb.appendChild(tr);
+  }
+  el("jD").textContent=fmt(D);el("jC").textContent=fmt(C);
+  el("jD").className=el("jC").className="amt "+(D===C?"ok":"no");
+  el("prev").disabled=cur===0;el("next").disabled=cur===STEPS.length-1;
+  const t=totals(cur),box=el("taccts");box.textContent="";
+  for(const k in ACC){
+    const card=text("div","tacct");const h=document.createElement("header");
+    h.append(text("b","",ACC[k].name),text("span","",`${ACC[k].type} · normal ${ACC[k].normal}`));card.appendChild(h);
+    const cols=text("div","tcols");const l=document.createElement("div"),r=document.createElement("div");
+    l.appendChild(text("h4","","DEBIT"));r.appendChild(text("h4","","CREDIT"));
+    t[k].d.forEach(x=>{const e=text("div","entry"+(x.step===cur?" new":""));e.append(text("span","",`#${x.step+1}`),text("span","",fmt(x.v)));l.appendChild(e)});
+    t[k].c.forEach(x=>{const e=text("div","entry"+(x.step===cur?" new":""));e.append(text("span","",`#${x.step+1}`),text("span","",fmt(x.v)));r.appendChild(e)});
+    cols.append(l,r);card.appendChild(cols);
+    const f=text("div","tfoot");f.append(text("span","","balance"),text("b","",fmt(net(k,t))+" "+ACC[k].normal.toLowerCase()));card.appendChild(f);
+    box.appendChild(card);
+  }
+  const A=net("cash",t),L=net("dep",t),E=net("fee",t),mx=Math.max(A,L+E,1);
+  el("eqA").textContent=fmt(A);el("eqL").textContent=fmt(L);el("eqE").textContent=fmt(E);
+  el("barA").style.width=A/mx*100+"%";el("barL").style.width=L/mx*100+"%";el("barE").style.width=E/mx*100+"%";
+  const v=el("eqVerdict");v.className="verdict "+(A===L+E?"ok":"no");
+  v.textContent=A===L+E?`✓ ${fmt(A)} = ${fmt(L)} + ${fmt(E)} — the equation holds after step ${cur+1}`:"✗ out of balance";
+}
+el("prev").onclick=()=>{if(cur>0){cur--;renderStory()}};
+el("next").onclick=()=>{if(cur<STEPS.length-1){cur++;renderStory()}};
+el("reset").onclick=()=>{cur=0;renderStory()};
+
+/* ───── builder ───── */
+const BA=[["Cash at escrow bank (ASSET)","CASH"],["Customer deposits (LIABILITY)","DEP"],["Fee revenue (REVENUE)","FEE"]];
+let rows=[{a:0,s:"DEBIT",v:"100.00"},{a:1,s:"CREDIT",v:"100.00"}];
+function renderBuilder(){
+  const box=el("rows");box.textContent="";
+  rows.forEach((r,i)=>{
+    const row=text("div","row");
+    const sa=document.createElement("select");sa.setAttribute("aria-label","Account");
+    BA.forEach((x,j)=>{const o=text("option","",x[0]);o.value=j;if(j===r.a)o.selected=true;sa.appendChild(o)});
+    sa.onchange=()=>{r.a=+sa.value;calc()};
+    const ss=document.createElement("select");ss.setAttribute("aria-label","Side");
+    ["DEBIT","CREDIT"].forEach(x=>{const o=text("option","",x);o.value=x;if(x===r.s)o.selected=true;ss.appendChild(o)});
+    ss.onchange=()=>{r.s=ss.value;calc()};
+    const inp=document.createElement("input");inp.value=r.v;inp.inputMode="decimal";inp.setAttribute("aria-label","Amount");
+    inp.oninput=()=>{r.v=inp.value;calc()};
+    const rm=text("button","","✕");rm.setAttribute("aria-label","Remove line");rm.onclick=()=>{rows.splice(i,1);renderBuilder()};
+    row.append(sa,ss,inp,rm);box.appendChild(row);
+  });
+  calc();
+}
+function calc(){
+  let D=0,C=0,problem=null;
+  for(const r of rows){
+    const raw=r.v.trim(),m=toM(raw);
+    if(!/^\d+(\.\d+)?$/.test(raw)||m<=0)problem=problem||{code:"INVALID_AMOUNT",msg:`amount must be strictly positive (direction lives in the side), got ${raw||"empty"}`};
+    else if(/\.\d{7,}$/.test(raw))problem=problem||{code:"INVALID_AMOUNT",msg:`amount ${raw} has more than 6 decimal places`};
+    if(r.s==="DEBIT")D+=m;else C+=m;
+  }
+  el("bD").textContent=fmt(D);el("bC").textContent=fmt(C);el("bX").textContent=fmt(D-C);
+  const x=el("bX");x.className=D===C?"ok":"no";
+  const resp=el("resp");
+  if(!problem&&rows.length<2)problem={code:"INVALID_POSTING",msg:"A posting needs at least two lines"};
+  if(!problem&&D!==C)problem={code:"UNBALANCED_POSTING",msg:`All posting lines must have equal CREDIT { ${fmt(C,6)} } and DEBIT { ${fmt(D,6)} } sides`};
+  if(problem){resp.className="resp bad";resp.textContent=`HTTP 422 Unprocessable Entity\n{ "code": "${problem.code}",\n  "message": "${problem.msg}" }\n\nNothing is written.`}
+  else{resp.className="resp good";resp.textContent=`HTTP 201 Created\n{ "totalDebit": "${fmt(D)}", "totalCredit": "${fmt(C)}", "lines": ${rows.length} }\n\nΣ debit = Σ credit — the posting is appended to the ledger.`}
+}
+el("addRow").onclick=()=>{rows.push({a:0,s:"DEBIT",v:"0.00"});renderBuilder()};
+
+/* ───── settlement netting ───── */
+(function(){
+  const L=[["customer-A","CREDIT","100.00"],["customer-B","DEBIT","40.00"],["customer-C","CREDIT","23.456"]];
+  const body=el("nets"),out=el("netOut");let net=0;
+  for(const [c,s,v] of L){
+    const m=toM(v),sg=s==="DEBIT"?m:-m;net+=sg;
+    const tr=document.createElement("tr");const sd=document.createElement("td");sd.appendChild(text("span","tag "+s,s));
+    tr.append(text("td","",c),sd,text("td","amt",fmt(m,3)),text("td","amt",(sg<0?"−":"+")+fmt(Math.abs(sg),3)));body.appendChild(tr);
+    const cs=sg<0?"CREDIT":"DEBIT",ts=sg<0?"DEBIT":"CREDIT",o=document.createElement("tr");
+    const c1=document.createElement("td"),c2=document.createElement("td");
+    c1.append(text("span","tag "+cs,cs)," "+fmt(Math.abs(sg),3));c2.append(text("span","tag "+ts,ts)," "+fmt(Math.abs(sg),3));
+    o.append(text("td","",c),c1,c2);out.appendChild(o);
+  }
+  const settle=Math.trunc(net/10000)*10000;
+  el("netTotal").textContent=fmt(net,3);el("netSettle").textContent=fmt(settle,2);el("netCarry").textContent=fmt(net-settle,3);
+})();
+
+renderStory();renderBuilder();
+})();
+</script>
+</body>
+</html>
